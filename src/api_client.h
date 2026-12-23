@@ -32,8 +32,9 @@ struct ScanResult {
     String studentFirstName;
 };
 
-// Sends the scanned UID to POST /check-in/scan and returns what to display.
-ScanResult scanCard(const String& uid);
+// Sends a card's UID, or the code from a student's phone, to POST /check-in/scan and returns what
+// to display.
+ScanResult scanCard(const String& card);
 
 // Deletes an attendance row by id (Undo). Returns true on 204 (idempotent: deleted or already gone)
 // or defensively on 404 (company mismatch, should not occur in normal operation).

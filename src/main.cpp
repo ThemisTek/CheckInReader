@@ -1,6 +1,7 @@
 #include <M5Unified.h>
 #include "wifi_setup.h"
 #include "nfc_reader.h"
+#include "phone_scanner.h"
 #include "api_client.h"
 #include "display.h"
 #include "device_config.h"
@@ -20,6 +21,7 @@ namespace
     const int16_t TOUCH_HIT_PADDING = 20;           // forgiveness beyond the drawn UNDO button
 
     String lastUid;
+    String lastPhoneCode;
     bool showingResult = false;
     bool showingUndone = false;
     unsigned long lastScreenChangeAt = 0;
@@ -125,6 +127,24 @@ namespace
         return detail.wasReleased() && downInsideButton;
     }
 
+    // The idle screen. Only a reader whose camera started offers the phone code.
+    void showReady()
+    {
+        showMessage(phoneScannerRunning() ? "Ready\nCard or phone code" : "Ready");
+    }
+
+    // One card tap or one phone code: the API takes either as "card" and decides what it means.
+    void checkIn(const String &scanned)
+    {
+        currentResult = scanCard(scanned);
+        undoButton = showResult(currentResult);
+        undoButtonHeldVisually = false;
+        playOutcomeTone(currentResult.outcome);
+        showingResult = true;
+        showingUndone = false;
+        lastScreenChangeAt = millis();
+    }
+
     // connectWifi() polls this while it waits, so a long-press reaches the setup menu even when the
     // saved network has gone away and the boot loop would otherwise retry forever.
     bool abortWifiForSetup()
@@ -210,7 +230,8 @@ void setup()
         return;
     }
 
-    showMessage("Ready");
+    startPhoneScanner(); // does nothing on a CoreS3 SE, which has no camera
+    showReady();
     lastScreenChangeAt = millis();
 }
 
@@ -251,8 +272,9 @@ void loop()
     // collide with the Undo button or a result on screen.
     if (!showingResult && !showingUndone && setupLongPressDetected())
     {
+        pausePhoneScanner(true);
         handleSetupRequest();
-        showMessage("Ready");
+        showReady();
         lastScreenChangeAt = millis();
         lastUid = ""; // a card resting on the reader is not a fresh tap
         return;
@@ -274,19 +296,26 @@ void loop()
             if (uid != lastUid)
             {
                 lastUid = uid;
-                currentResult = scanCard(uid);
-                undoButton = showResult(currentResult);
-                undoButtonHeldVisually = false;
-                playOutcomeTone(currentResult.outcome);
-                showingResult = true;
-                showingUndone = false;
-                lastScreenChangeAt = millis();
+                checkIn(uid);
             }
         }
         else
         {
             lastUid = "";
         }
+    }
+
+    // The camera only looks for a phone while the reader is idle, so a phone still held up cannot
+    // replace the result its owner is reading.
+    pausePhoneScanner(showingResult || showingUndone);
+    String phoneCode = takePhoneCode();
+    if (phoneCode.length() > 0 && !showingResult && !showingUndone && phoneCode != lastPhoneCode)
+    {
+        checkIn(phoneCode);
+        // Each code is sent once, like a card resting on the reader. If the API could not be reached,
+        // forget it so that the same phone is tried again.
+        lastPhoneCode = currentResult.outcome == ScanOutcome::Unknown ? "" : phoneCode;
+        pausePhoneScanner(true);
     }
 
     unsigned long sinceChange = millis() - lastScreenChangeAt;
@@ -299,7 +328,7 @@ void loop()
     }
     else if (showingResult && sinceChange > resultTimeout)
     {
-        showMessage("Ready");
+        showReady();
         showingResult = false;
         undoButton = TouchRect{};
         undoButtonHeldVisually = false;
@@ -307,13 +336,13 @@ void loop()
     }
     else if (showingUndone && sinceChange > UNDONE_DISPLAY_MS)
     {
-        showMessage("Ready");
+        showReady();
         showingUndone = false;
         lastScreenChangeAt = millis();
     }
     else if (!showingResult && !showingUndone && sinceChange > IDLE_REFRESH_MS)
     {
-        showMessage("Ready");
+        showReady();
         lastScreenChangeAt = millis();
     }
 
