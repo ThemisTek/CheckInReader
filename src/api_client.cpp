@@ -24,7 +24,7 @@ ScanOutcome mapOutcome(int ordinal) {
 
 }  // namespace
 
-ScanResult scanCard(const String& uid) {
+ScanResult scanCard(const String& card) {
     ScanResult result;
 
     HTTPClient http;
@@ -33,7 +33,7 @@ ScanResult scanCard(const String& uid) {
     http.addHeader("X-Api-Key", deviceConfig::apiKey());
 
     JsonDocument requestDoc;
-    requestDoc["card"] = uid;
+    requestDoc["card"] = card;
     String body;
     serializeJson(requestDoc, body);
 

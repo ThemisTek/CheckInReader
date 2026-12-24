@@ -1,8 +1,8 @@
 # CheckInReader
 
 Firmware for the dancing school's unattended check-in reader: an M5Stack CoreS3 with the NFC
-Universal Unit (ST25R3916), mounted at a class entrance. A student taps their card, the device
-POSTs the tag to the school's check-in API, and shows the result on screen.
+Universal Unit (ST25R3916), mounted at a class entrance. A student taps their card, or shows the QR
+code from their phone to the camera, and the device POSTs the tag or code to the school's check-in API, and shows the result on screen.
 
 Full protocol contract (what `POST /check-in/scan` expects and returns) lives in the API repo:
 `Project/docs/features/check-in-reader.md` (ADR-024); how a reader is set up lives in
@@ -12,7 +12,7 @@ session, which student, warnings) lives server-side.
 
 ## Hardware
 
-- M5Stack CoreS3 (or CoreS3 SE)
+- M5Stack CoreS3. A CoreS3 SE also works, but only with cards: it has no camera.
 - NFC Universal Unit (ST25R3916), connected over the Grove/I2C port
 
 ## Building and flashing
@@ -23,6 +23,24 @@ session, which student, warnings) lives server-side.
 3. Build: `pio run`
 4. Flash (device connected over USB): `pio run -t upload`
 5. Serial monitor: `pio device monitor`
+
+## Phone QR codes and the scan test
+
+On a CoreS3 the idle screen reads "Ready / Card or phone code", and the camera looks for the changing
+code from *Check in > Show my code* on the site. Other QR codes are ignored. The API side is described
+in `Project/docs/features/phone-check-in-code.md` (ADR-039).
+
+The camera is small, so try it where the reader will hang before relying on it:
+
+1. Connect the reader over USB and run `pio run -e scan-test -t upload`.
+2. The screen shows the camera picture. Hold up a phone with the code on it, 10 to 20 cm away. Every
+   read beeps, turns the bar green and adds to the READ count.
+3. Tap the screen to change mode (normal, dark, fine, fine+dark) and note which reads fastest.
+   "NO CAMERA" means the reader is a CoreS3 SE.
+4. Put the normal firmware back with `pio run -t upload`. The saved WiFi and pairing are kept.
+
+The normal firmware uses mode 1. To use another, pass its settings to `qrCameraBegin()` in
+`src/phone_scanner.cpp`.
 
 ## Setting a reader up (no PC needed)
 
